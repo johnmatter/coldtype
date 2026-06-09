@@ -143,12 +143,40 @@ class WinmanGLFWSkia():
         glfw.set_framebuffer_size_callback(self.window, self.on_resize)
 
         self.set_window_opacity()
+        self.set_window_colorspace_srgb()
 
         self.prev_scale = self.get_content_scale()
         self.context = skia.GrDirectContext.MakeGL()
         
         self.copy_previews_to_clipboard = False
     
+    def set_window_colorspace_srgb(self):
+        """Tell macOS the window's contents are sRGB so the window server
+        color-manages sRGB->display (e.g. P3).
+
+        Skia renders sRGB-encoded pixels into the GL framebuffer, but GLFW
+        windows are presented as display-native (unmanaged) by default, so on
+        wide-gamut screens those bytes are driven straight into the panel's
+        primaries and color reads oversaturated -- diverging from saved files,
+        which the OS *does* color-manage. Setting the NSWindow colorSpace to
+        sRGB makes the viewer match the (correct) saved output.
+
+        GLFW exposes no colorSpace API, so reach the underlying NSWindow via
+        an objc bridge. macOS-only and best-effort.
+        """
+        if not on_mac() or self.background or not self.window:
+            return
+        try:
+            import objc
+            from AppKit import NSColorSpace
+            ptr = glfw.get_cocoa_window(self.window)
+            if not ptr:
+                return
+            ns_window = objc.objc_object(c_void_p=ptr)
+            ns_window.setColorSpace_(NSColorSpace.sRGBColorSpace())
+        except Exception as e:
+            print("ColdtypeWarning: could not set sRGB window colorspace:", e)
+
     def find_primary_monitor(self):
         self.primary_monitor = glfw.get_primary_monitor()
         
