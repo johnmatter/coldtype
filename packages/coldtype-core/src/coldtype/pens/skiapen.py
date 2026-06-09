@@ -18,6 +18,27 @@ except ImportError:
     pass
 
 
+def make_tagged_surface(w, h, context=None):
+    """Create a Skia render surface tagged with the sRGB color space, so
+    snapshots saved to disk (PNG, etc.) carry an embedded sRGB profile.
+
+    The GLFW/Skia viewer renders into an sRGB-tagged GL surface, but the
+    save path historically used an untagged surface, producing PNGs with no
+    color profile. Color-managed apps (Preview, browsers, Photoshop) then
+    reinterpret those untagged files against the display profile, which on
+    wide-gamut (P3) screens looks more saturated than the viewer — the
+    long-standing viewer/file color mismatch. Tagging both paths sRGB makes
+    them agree.
+    """
+    info = skia.ImageInfo.MakeN32Premul(int(w), int(h), skia.ColorSpace.MakeSRGB())
+    if context:
+        surface = skia.Surface.MakeRenderTarget(context, skia.Budgeted.kNo, info)
+        if surface is not None:
+            return surface
+        print("SURFACE CREATION FAILED, USING CPU...")
+    return skia.Surface.MakeRaster(info)
+
+
 class SkiaPen(DrawablePenMixin, SkiaPathPen):
     def __init__(self, dat, rect, canvas, scale, style=None, alpha=1):
         super().__init__(dat, rect.h)
@@ -212,15 +233,7 @@ class SkiaPen(DrawablePenMixin, SkiaPathPen):
     def Composite(pens, rect, save_to, scale=1, context=None, style=None):
         rect = rect.scale(scale).round()
 
-        if context:
-            info = skia.ImageInfo.MakeN32Premul(rect.w, rect.h)
-            surface = skia.Surface.MakeRenderTarget(context, skia.Budgeted.kNo, info)
-            if not surface:
-                print("SURFACE CREATION FAILED, USING CPU...")
-                surface = skia.Surface(rect.w, rect.h)
-        else:
-            #print("CPU RENDER")
-            surface = skia.Surface(rect.w, rect.h)
+        surface = make_tagged_surface(rect.w, rect.h, context)
         
         with surface as canvas:
             if callable(pens):
@@ -353,12 +366,8 @@ class SkiaPen(DrawablePenMixin, SkiaPathPen):
         if scale != 1:
             sr = rect.scale(scale).round()
         rect = rect.round()
-        if context:
-            info = skia.ImageInfo.MakeN32Premul(sr.w, sr.h)
-            surface = skia.Surface.MakeRenderTarget(context, skia.Budgeted.kNo, info)
-            assert surface is not None
-        else:
-            surface = skia.Surface(sr.w, sr.h)
+        surface = make_tagged_surface(sr.w, sr.h, context)
+        assert surface is not None
         
         with surface as canvas:
             canvas.save()

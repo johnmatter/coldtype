@@ -58,6 +58,21 @@ class TestPensRendered(unittest.TestCase):
             SkiaPen.Precompose(dp, r, disk=str(i))
             self.assertEqual(len(dp), 2)
             self.assertEqual(type(dp), P)
-    
+
+    def test_skia_png_srgb_tagged(self):
+        # saved files must carry an sRGB profile so they color-manage the
+        # same way as the (color-managed) viewer; otherwise viewer/file
+        # colors diverge on wide-gamut displays (see make_tagged_surface)
+        import skia
+        with test_image(self, "test_skia_srgb.png", rect=Rect(64, 64)) as (i, r):
+            dp = P(r).f(hsl(0, s=1))
+            SkiaPen.Precompose(dp, r, disk=str(i))
+
+            img = skia.Image.MakeFromEncoded(
+                skia.Data.MakeFromFileName(str(i)))
+            cs = img.colorSpace()
+            self.assertIsNotNone(cs)
+            self.assertTrue(cs.isSRGB())
+
 if __name__ == "__main__":
     unittest.main()
