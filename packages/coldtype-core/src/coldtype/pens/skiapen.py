@@ -39,6 +39,21 @@ def make_tagged_surface(w, h, context=None):
     return skia.Surface.MakeRaster(info)
 
 
+def srgb_pdf_metadata():
+    """PDF metadata that makes Skia embed an sRGB output intent.
+
+    PDFs have no color space of their own — their DeviceRGB values are
+    interpreted against whatever the reader assumes, so an untagged export
+    diverges from the sRGB-tagged PNGs and the color-managed viewer. Setting
+    `fPDFA` promotes the document to PDF/A-2b, which requires (and makes Skia
+    embed) an sRGB output-intent profile — pinning the color the same way
+    `make_tagged_surface` does for rasters.
+    """
+    metadata = skia.PDF.Metadata()
+    metadata.fPDFA = True
+    return metadata
+
+
 class SkiaPen(DrawablePenMixin, SkiaPathPen):
     def __init__(self, dat, rect, canvas, scale, style=None, alpha=1):
         super().__init__(dat, rect.h)
@@ -246,13 +261,13 @@ class SkiaPen(DrawablePenMixin, SkiaPathPen):
     
     def PDFOnePage(pens, rect, save_to, scale=1):
         stream = skia.FILEWStream(str(save_to))
-        with skia.PDF.MakeDocument(stream) as document:
+        with skia.PDF.MakeDocument(stream, srgb_pdf_metadata()) as document:
             with document.page(rect.w, rect.h) as canvas:
                 SkiaPen.CompositeToCanvas(pens, rect, canvas, scale=scale)
-    
+
     def PDFMultiPage(pages, rect, save_to, scale=1):
         stream = skia.FILEWStream(str(save_to))
-        with skia.PDF.MakeDocument(stream) as document:
+        with skia.PDF.MakeDocument(stream, srgb_pdf_metadata()) as document:
             for page in pages:
                 with document.page(rect.w, rect.h) as canvas:
                     SkiaPen.CompositeToCanvas(page, rect, canvas, scale=scale)

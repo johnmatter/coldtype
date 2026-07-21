@@ -74,5 +74,20 @@ class TestPensRendered(unittest.TestCase):
             self.assertIsNotNone(cs)
             self.assertTrue(cs.isSRGB())
 
+    def test_skia_pdf_srgb_output_intent(self):
+        # exported PDFs have no colorspace of their own, so they must declare
+        # an sRGB output intent (PDF/A) for a color-managed reader to match
+        # the viewer and the sRGB-tagged PNGs (see srgb_pdf_metadata)
+        r = Rect(64, 64)
+        out = renders / "test_skia_srgb.pdf"
+        if out.exists():
+            out.unlink()
+
+        SkiaPen.PDFOnePage(P(r).f(hsl(0, s=1)), r, str(out))
+
+        data = out.read_bytes()
+        self.assertIn(b"OutputIntent", data)
+        self.assertIn(b"sRGB", data)
+
 if __name__ == "__main__":
     unittest.main()
